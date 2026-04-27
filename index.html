@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adulting Finance Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --mint: #4ade80;
+            --coral: #fb7185;
+            --soft-yellow: #fde047;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg-dark);
+            color: #f8fafc;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+        }
+
+        .balance-glow-emerald {
+            text-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+            color: var(--mint);
+        }
+
+        .balance-glow-amber {
+            text-shadow: 0 0 20px rgba(251, 191, 36, 0.5);
+            color: #fbbf24;
+        }
+
+        .balance-glow-rose {
+            text-shadow: 0 0 20px rgba(251, 113, 133, 0.5);
+            color: var(--coral);
+        }
+
+        .fab {
+            box-shadow: 0 8px 32px rgba(74, 222, 128, 0.3);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .fab:active {
+            transform: scale(0.9) rotate(90deg);
+        }
+
+        .tab-active {
+            color: var(--mint);
+            border-bottom: 3px solid var(--mint);
+        }
+
+        /* Modal Animation */
+        .modal-enter {
+            animation: slideUp 0.4s ease-out;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--mint);
+        }
+
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="max-w-md mx-auto relative min-h-screen pb-24">
+
+    <!-- Header / Sapaan -->
+    <header class="p-6 pt-10">
+        <h1 class="text-xl font-medium opacity-80">Halo <span id="user-name" class="font-bold text-white">Sobat Cuan</span>,</h1>
+        <p class="text-2xl font-extrabold mt-1">mari atur uangmu hari ini! 💸</p>
+    </header>
+
+    <!-- Dashboard Section -->
+    <main id="view-dashboard" class="px-6 space-y-6">
+        <!-- Main Balance Card -->
+        <div class="glass-card p-6 text-center">
+            <p class="text-sm opacity-70 uppercase tracking-widest font-semibold mb-2">Kondisi Dompetmu Saat Ini</p>
+            <div id="status-label" class="inline-block px-3 py-1 rounded-full text-xs font-bold mb-3 bg-green-500/20 text-green-400">
+                Aman Poll ✨
+            </div>
+            <div class="flex items-center justify-center gap-2">
+                <span class="text-2xl opacity-60">Rp</span>
+                <input type="text" id="main-balance" value="2.500.000" class="bg-transparent text-4xl font-black w-full text-center balance-glow-emerald border-none outline-none focus:ring-0" />
+            </div>
+            <p class="text-xs opacity-50 mt-2">Sisa Uang Bulan Ini (Bisa diedit manual)</p>
+        </div>
+
+        <!-- Quick Summary -->
+        <div class="grid grid-cols-2 gap-4">
+            <div class="glass-card p-4">
+                <p class="text-xs opacity-60 mb-1">Pemasukan</p>
+                <p class="text-lg font-bold text-green-400">+ <span id="total-income">0</span></p>
+            </div>
+            <div class="glass-card p-4">
+                <p class="text-xs opacity-60 mb-1">Pengeluaran</p>
+                <p class="text-lg font-bold text-rose-400">- <span id="total-expense">0</span></p>
+            </div>
+        </div>
+
+        <!-- Visualization -->
+        <div class="glass-card p-6">
+            <h3 class="font-bold mb-4 flex items-center gap-2">
+                <i class="fas fa-chart-pie text-yellow-400"></i> Alokasi Budget Kamu
+            </h3>
+            <div class="h-48 w-full flex justify-center relative">
+                <canvas id="budgetChart"></canvas>
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div class="text-center">
+                        <p class="text-xs opacity-50">Status</p>
+                        <p id="chart-status-text" class="text-sm font-bold">Mantap!</p>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-4 text-[10px] text-center uppercase tracking-tighter">
+                <div><span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1"></span>Hidup</div>
+                <div><span class="inline-block w-2 h-2 rounded-full bg-yellow-400 mr-1"></span>Healing</div>
+                <div><span class="inline-block w-2 h-2 rounded-full bg-blue-400 mr-1"></span>Tabungan</div>
+            </div>
+        </div>
+
+        <!-- Recent History -->
+        <div class="space-y-4">
+            <div class="flex justify-between items-center">
+                <h3 class="font-bold">History Terakhir</h3>
+                <button class="text-xs text-mint opacity-80">Lihat Semua</button>
+            </div>
+            <div id="transaction-list" class="space-y-3">
+                <!-- Example Transaction -->
+                <div class="glass-card p-4 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-orange-500/20 flex items-center justify-center text-orange-400 text-xl">
+                            ☕
+                        </div>
+                        <div>
+                            <p class="font-semibold text-sm">Kopi Senja</p>
+                            <p class="text-[10px] opacity-50">Ngopi tipis-tipis</p>
+                        </div>
+                    </div>
+                    <p class="font-bold text-rose-400">- 25.000</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Calculator Section -->
+    <section id="view-calculator" class="px-6 space-y-6 hidden pt-4">
+        <div class="glass-card p-6">
+            <h2 class="text-xl font-bold mb-2">Gajian Tiba! 🎉</h2>
+            <p class="text-sm opacity-70 mb-6">Masukan nominal gajimu, biar kami bantu bagi-bagi posnya pake rumus 50/30/20.</p>
+            
+            <div class="space-y-4">
+                <div class="relative">
+                    <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold opacity-50">Rp</span>
+                    <input type="number" id="salary-input" placeholder="Contoh: 5000000" class="w-full bg-slate-800/50 border border-slate-700 p-4 pl-12 rounded-2xl font-bold text-lg focus:border-green-400 transition-all" />
+                </div>
+                <button onclick="calculateAllocation()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 p-4 rounded-2xl font-bold text-white shadow-lg active:scale-95 transition-transform">
+                    Hitung Alokasi
+                </button>
+            </div>
+        </div>
+
+        <div id="allocation-result" class="hidden space-y-4">
+            <!-- Living 50% -->
+            <div class="glass-card overflow-hidden border-l-4 border-emerald-400">
+                <div class="p-4 bg-emerald-400/10 flex justify-between items-center">
+                    <span class="font-bold text-emerald-400">Living (50%)</span>
+                    <span id="res-living-total" class="font-black">Rp 0</span>
+                </div>
+                <div class="p-4 text-sm space-y-2 opacity-80">
+                    <div class="flex justify-between"><span>🏠 Kos/KPR (30%)</span> <span id="alloc-kos">Rp 0</span></div>
+                    <div class="flex justify-between"><span>⚡ Listrik & Air (10%)</span> <span id="alloc-util">Rp 0</span></div>
+                    <div class="flex justify-between"><span>📱 Kuota & Wifi (10%)</span> <span id="alloc-wifi">Rp 0</span></div>
+                </div>
+            </div>
+
+            <!-- Playing 30% -->
+            <div class="glass-card overflow-hidden border-l-4 border-yellow-400">
+                <div class="p-4 bg-yellow-400/10 flex justify-between items-center">
+                    <span class="font-bold text-yellow-400">Playing/Healing (30%)</span>
+                    <span id="res-playing-total" class="font-black">Rp 0</span>
+                </div>
+                <div class="p-4 text-sm space-y-2 opacity-80">
+                    <div class="flex justify-between"><span>📺 Netflix & Spotify (10%)</span> <span id="alloc-subs">Rp 0</span></div>
+                    <div class="flex justify-between"><span>☕ Ngopi/Nongkrong (20%)</span> <span id="alloc-coffee">Rp 0</span></div>
+                </div>
+            </div>
+
+            <!-- Saving 20% -->
+            <div class="glass-card overflow-hidden border-l-4 border-blue-400">
+                <div class="p-4 bg-blue-400/10 flex justify-between items-center">
+                    <span class="font-bold text-blue-400">Saving/Future (20%)</span>
+                    <span id="res-saving-total" class="font-black">Rp 0</span>
+                </div>
+                <div class="p-4 text-sm space-y-2 opacity-80">
+                    <div class="flex justify-between"><span>🚑 Dana Darurat (10%)</span> <span id="alloc-emergency">Rp 0</span></div>
+                    <div class="flex justify-between"><span>📈 Reksadana/Saham (10%)</span> <span id="alloc-invest">Rp 0</span></div>
+                </div>
+            </div>
+
+            <button onclick="saveBudget()" class="w-full border-2 border-emerald-400/50 p-4 rounded-2xl font-bold text-emerald-400 hover:bg-emerald-400/10 transition-colors">
+                Simpan sebagai Anggaran Bulan Ini
+            </button>
+        </div>
+    </section>
+
+    <!-- Floating Action Button -->
+    <button onclick="openTransactionModal()" class="fab fixed bottom-28 right-6 w-16 h-16 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-full flex items-center justify-center text-white text-2xl z-40">
+        <i class="fas fa-plus"></i>
+    </button>
+
+    <!-- Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-slate-900/80 backdrop-blur-xl border-t border-slate-800 flex justify-around p-4 z-50">
+        <button onclick="switchView('dashboard')" id="nav-dashboard" class="flex flex-col items-center gap-1 tab-active transition-all">
+            <i class="fas fa-wallet text-xl"></i>
+            <span class="text-[10px] font-bold">Dompet</span>
+        </button>
+        <button onclick="switchView('calculator')" id="nav-calculator" class="flex flex-col items-center gap-1 opacity-50 transition-all">
+            <i class="fas fa-calculator text-xl"></i>
+            <span class="text-[10px] font-bold">Gajian</span>
+        </button>
+        <button class="flex flex-col items-center gap-1 opacity-50 cursor-not-allowed">
+            <i class="fas fa-user text-xl"></i>
+            <span class="text-[10px] font-bold">Profil</span>
+        </button>
+    </nav>
+
+    <!-- Transaction Modal -->
+    <div id="tx-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] hidden flex items-end">
+        <div class="w-full glass-card rounded-t-[40px] p-8 modal-enter bg-[#1e293b]">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold">Catat Transaksi 📝</h3>
+                <button onclick="closeTransactionModal()" class="text-2xl opacity-50">&times;</button>
+            </div>
+
+            <!-- Toggle Type -->
+            <div class="flex bg-slate-800 p-1 rounded-2xl mb-6">
+                <button id="type-expense" onclick="setTxType('expense')" class="flex-1 py-3 rounded-xl font-bold bg-rose-500 text-white transition-all">
+                    Pengeluaran
+                </button>
+                <button id="type-income" onclick="setTxType('income')" class="flex-1 py-3 rounded-xl font-bold text-slate-400 transition-all">
+                    Pemasukan
+                </button>
+            </div>
+
+            <!-- Nominal Input -->
+            <div class="mb-6">
+                <label class="text-xs opacity-50 ml-1 mb-2 block uppercase font-bold tracking-widest">Nominal</label>
+                <div class="relative">
+                    <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold opacity-50 text-xl">Rp</span>
+                    <input type="number" id="tx-amount" placeholder="0" class="w-full bg-slate-800/50 border border-slate-700 p-5 pl-14 rounded-2xl font-black text-2xl focus:border-mint transition-all" />
+                </div>
+            </div>
+
+            <!-- Category Grid -->
+            <div class="mb-6">
+                <label class="text-xs opacity-50 ml-1 mb-2 block uppercase font-bold tracking-widest">Pilih Kategori</label>
+                <div class="grid grid-cols-3 gap-3" id="category-grid">
+                    <button onclick="selectCategory('🍔 Makan & Minum')" class="cat-btn glass-card p-3 text-center border-emerald-500/50 bg-emerald-500/10">
+                        <span class="text-2xl block mb-1">🍔</span>
+                        <span class="text-[10px] font-bold">Makan</span>
+                    </button>
+                    <button onclick="selectCategory('☕ Kopi & Jajanan')" class="cat-btn glass-card p-3 text-center opacity-60">
+                        <span class="text-2xl block mb-1">☕</span>
+                        <span class="text-[10px] font-bold">Jajan</span>
+                    </button>
+                    <button onclick="selectCategory('🏠 Tempat Tinggal')" class="cat-btn glass-card p-3 text-center opacity-60">
+                        <span class="text-2xl block mb-1">🏠</span>
+                        <span class="text-[10px] font-bold">Rumah</span>
+                    </button>
+                    <button onclick="selectCategory('🛒 Belanja')" class="cat-btn glass-card p-3 text-center opacity-60">
+                        <span class="text-2xl block mb-1">🛒</span>
+                        <span class="text-[10px] font-bold">Belanja</span>
+                    </button>
+                    <button onclick="selectCategory('💆 Healing')" class="cat-btn glass-card p-3 text-center opacity-60">
+                        <span class="text-2xl block mb-1">💆</span>
+                        <span class="text-[10px] font-bold">Healing</span>
+                    </button>
+                    <button onclick="selectCategory('🚗 Transport')" class="cat-btn glass-card p-3 text-center opacity-60">
+                        <span class="text-2xl block mb-1">🚗</span>
+                        <span class="text-[10px] font-bold">Jalan</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Note -->
+            <div class="mb-8">
+                <input type="text" id="tx-note" placeholder="Catatan pendek (misal: Patungan kado)" class="w-full bg-transparent border-b border-slate-700 py-2 focus:border-mint transition-all px-1" />
+            </div>
+
+            <button onclick="saveTransaction()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 p-5 rounded-3xl font-black text-white shadow-xl">
+                SIMPAN TRANSAKSI
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let currentBalance = 2500000;
+        let totalIncome = 0;
+        let totalExpense = 0;
+        let activeTxType = 'expense';
+        let selectedCategory = '🍔 Makan & Minum';
+        let budgetAlloc = { living: 50, playing: 30, saving: 20 };
+        let chart = null;
+
+        // Formatter
+        const fmt = new Intl.NumberFormat('id-ID');
+
+        window.onload = function() {
+            updateUI();
+            initChart();
+            
+            // Listen for manual balance edit
+            document.getElementById('main-balance').addEventListener('change', function(e) {
+                const val = parseInt(e.target.value.replace(/\./g, '')) || 0;
+                currentBalance = val;
+                updateBalanceUI();
+            });
+        };
+
+        function updateUI() {
+            updateBalanceUI();
+            document.getElementById('total-income').innerText = fmt.format(totalIncome);
+            document.getElementById('total-expense').innerText = fmt.format(totalExpense);
+        }
+
+        function updateBalanceUI() {
+            const input = document.getElementById('main-balance');
+            const label = document.getElementById('status-label');
+            input.value = fmt.format(currentBalance);
+
+            // Dynamic Styling based on balance
+            input.classList.remove('balance-glow-emerald', 'balance-glow-amber', 'balance-glow-rose');
+            label.classList.remove('bg-green-500/20', 'text-green-400', 'bg-amber-500/20', 'text-amber-400', 'bg-rose-500/20', 'text-rose-400');
+
+            if (currentBalance >= 2000000) {
+                input.classList.add('balance-glow-emerald');
+                label.innerText = "Aman Poll ✨";
+                label.classList.add('bg-green-500/20', 'text-green-400');
+            } else if (currentBalance >= 500000) {
+                input.classList.add('balance-glow-amber');
+                label.innerText = "Awas Coy! ⚠️";
+                label.classList.add('bg-amber-500/20', 'text-amber-400');
+            } else {
+                input.classList.add('balance-glow-rose');
+                label.innerText = "Kritis Parah! 🚨";
+                label.classList.add('bg-rose-500/20', 'text-rose-400');
+            }
+        }
+
+        function switchView(view) {
+            document.getElementById('view-dashboard').classList.add('hidden');
+            document.getElementById('view-calculator').classList.add('hidden');
+            document.getElementById('nav-dashboard').classList.remove('tab-active', 'opacity-100');
+            document.getElementById('nav-calculator').classList.remove('tab-active', 'opacity-100');
+            document.getElementById('nav-dashboard').classList.add('opacity-50');
+            document.getElementById('nav-calculator').classList.add('opacity-50');
+
+            if (view === 'dashboard') {
+                document.getElementById('view-dashboard').classList.remove('hidden');
+                document.getElementById('nav-dashboard').classList.add('tab-active', 'opacity-100');
+                document.getElementById('nav-dashboard').classList.remove('opacity-50');
+            } else {
+                document.getElementById('view-calculator').classList.remove('hidden');
+                document.getElementById('nav-calculator').classList.add('tab-active', 'opacity-100');
+                document.getElementById('nav-calculator').classList.remove('opacity-50');
+            }
+        }
+
+        // Calculator Logic
+        function calculateAllocation() {
+            const salary = parseInt(document.getElementById('salary-input').value);
+            if (!salary) return;
+
+            const living = salary * 0.5;
+            const playing = salary * 0.3;
+            const saving = salary * 0.2;
+
+            document.getElementById('res-living-total').innerText = 'Rp ' + fmt.format(living);
+            document.getElementById('res-playing-total').innerText = 'Rp ' + fmt.format(playing);
+            document.getElementById('res-saving-total').innerText = 'Rp ' + fmt.format(saving);
+
+            // Sub-allocations
+            document.getElementById('alloc-kos').innerText = 'Rp ' + fmt.format(salary * 0.3);
+            document.getElementById('alloc-util').innerText = 'Rp ' + fmt.format(salary * 0.1);
+            document.getElementById('alloc-wifi').innerText = 'Rp ' + fmt.format(salary * 0.1);
+            
+            document.getElementById('alloc-subs').innerText = 'Rp ' + fmt.format(salary * 0.1);
+            document.getElementById('alloc-coffee').innerText = 'Rp ' + fmt.format(salary * 0.2);
+
+            document.getElementById('alloc-emergency').innerText = 'Rp ' + fmt.format(salary * 0.1);
+            document.getElementById('alloc-invest').innerText = 'Rp ' + fmt.format(salary * 0.1);
+
+            document.getElementById('allocation-result').classList.remove('hidden');
+            document.getElementById('allocation-result').classList.add('fade-in');
+        }
+
+        function saveBudget() {
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#4ade80', '#fde047', '#fb7185']
+            });
+            
+            // Logic to update chart based on this
+            updateChartData([50, 30, 20]);
+            document.getElementById('chart-status-text').innerText = "On Track!";
+            
+            setTimeout(() => {
+                switchView('dashboard');
+            }, 1000);
+        }
+
+        // Transaction Modal Logic
+        function openTransactionModal() {
+            document.getElementById('tx-modal').classList.remove('hidden');
+        }
+
+        function closeTransactionModal() {
+            document.getElementById('tx-modal').classList.add('hidden');
+        }
+
+        function setTxType(type) {
+            activeTxType = type;
+            const btnExp = document.getElementById('type-expense');
+            const btnInc = document.getElementById('type-income');
+            
+            if (type === 'expense') {
+                btnExp.className = "flex-1 py-3 rounded-xl font-bold bg-rose-500 text-white transition-all";
+                btnInc.className = "flex-1 py-3 rounded-xl font-bold text-slate-400 transition-all";
+            } else {
+                btnInc.className = "flex-1 py-3 rounded-xl font-bold bg-emerald-500 text-white transition-all";
+                btnExp.className = "flex-1 py-3 rounded-xl font-bold text-slate-400 transition-all";
+            }
+        }
+
+        function selectCategory(cat) {
+            selectedCategory = cat;
+            const btns = document.querySelectorAll('.cat-btn');
+            btns.forEach(b => {
+                b.classList.add('opacity-60');
+                b.classList.remove('border-emerald-500/50', 'bg-emerald-500/10');
+            });
+            event.currentTarget.classList.remove('opacity-60');
+            event.currentTarget.classList.add('border-emerald-500/50', 'bg-emerald-500/10');
+        }
+
+        function saveTransaction() {
+            const amount = parseInt(document.getElementById('tx-amount').value);
+            const note = document.getElementById('tx-note').value || "Tanpa catatan";
+            
+            if (!amount) return;
+
+            if (activeTxType === 'expense') {
+                currentBalance -= amount;
+                totalExpense += amount;
+            } else {
+                currentBalance += amount;
+                totalIncome += amount;
+            }
+
+            // Add to list
+            const list = document.getElementById('transaction-list');
+            const icon = selectedCategory.split(' ')[0];
+            const name = selectedCategory.split(' ').slice(1).join(' ');
+            
+            const html = `
+                <div class="glass-card p-4 flex items-center justify-between fade-in">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-slate-700/50 flex items-center justify-center text-xl">
+                            ${icon}
+                        </div>
+                        <div>
+                            <p class="font-semibold text-sm">${name}</p>
+                            <p class="text-[10px] opacity-50">${note}</p>
+                        </div>
+                    </div>
+                    <p class="font-bold ${activeTxType === 'expense' ? 'text-rose-400' : 'text-emerald-400'}">
+                        ${activeTxType === 'expense' ? '-' : '+'} ${fmt.format(amount)}
+                    </p>
+                </div>
+            `;
+            list.insertAdjacentHTML('afterbegin', html);
+
+            updateUI();
+            closeTransactionModal();
+            
+            // Reset fields
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-note').value = '';
+        }
+
+        // Chart Initialization
+        function initChart() {
+            const ctx = document.getElementById('budgetChart').getContext('2d');
+            chart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Living', 'Playing', 'Saving'],
+                    datasets: [{
+                        data: [0, 0, 0],
+                        backgroundColor: ['#4ade80', '#fbbf24', '#60a5fa'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    cutout: '80%',
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+
+        function updateChartData(newData) {
+            chart.data.datasets[0].data = newData;
+            chart.update();
+        }
+    </script>
+</body>
+</html>
